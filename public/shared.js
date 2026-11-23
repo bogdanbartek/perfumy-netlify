@@ -46,6 +46,10 @@ function expandRow(row){const [raw,g,t,p]=row;const sm=String(raw).toUpperCase()
   const name=String(raw).replace(/\+\s*\d+\s*z[łl]/i,' ').replace(/\s+/g,' ').trim();
   const it={id:(t?'T:':'F:')+name.toUpperCase(),raw:String(raw),name,g,t:!!t,p:!!p,s:sm?+sm[1]:0};
   it.k=it.t?'tester':it.p?'sospiro':'flakon';it.key=it.name.toUpperCase();it.brand=brandOf(it.name);return it;}
+// Link do wyszukiwarki Fragrantiki: z nazwy z hurtowni wyrzucamy pojemność, stężenie i dopiski typu PREMIUM
+function fragQuery(name){return String(name).toUpperCase().replace(/\d+([.,]\d+)?\s*ML/g,' ').replace(/(EDP|EDT|EDC)(?=\s|$|PREMIUM)/g,' ').replace(/\b(PREMIUM|LUX|TESTER|SPRAY)\b/g,' ').replace(/\s+/g,' ').trim().toLowerCase()}
+function fragUrl(name){return 'https://www.fragrantica.com/search/?query='+encodeURIComponent(fragQuery(name))}
+function fragLink(name){return `<a class="frag" href="${esc(fragUrl(name))}" target="_blank" rel="noopener noreferrer" title="Opis zapachu na Fragrantice (nowa karta)">Fragrantica ↗</a>`}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function hl(name,q){let out=esc(name);if(!q)return out;q.split(/\s+/).filter(Boolean).forEach(w=>{const re=new RegExp('('+esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');out=out.replace(re,'<mark>$1</mark>')});return out}
 var GLABEL={D:'Damskie',M:'Męskie',U:'Unisex',Z:'Zestawy'};

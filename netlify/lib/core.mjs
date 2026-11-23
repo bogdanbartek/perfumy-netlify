@@ -1,7 +1,7 @@
 // Logika API: zamówienia klientów, panel admina, katalog, powiadomienia Telegram.
 // Dane w Netlify Blobs (jeden magazyn "perfumy"):
 //   catalog        {warehouse, items:[[nazwa_z_hurtowni, płeć D/M/U/Z, tester 0/1, sospiro 0/1]], updatedAt}
-//   settings       ustawienia panelu (domyślne stawki, dane do wysyłki, ceny hurtowni, czat Telegrama)
+//   settings       ustawienia panelu (domyślne stawki, dane do wysyłki, ceny hurtowni wf/wt/ws, koszt wysyłki ship, czat Telegrama)
 //   orders/<id>    zamówienie {id, token, nick, items:[{id,n,raw,k,s,q}], source, createdAt, updatedAt}
 //   meta/<id>      dane admina dla zamówienia {r:{flakon,tester,sospiro}, paid, c, o:{idPozycji: cena}}
 
@@ -249,7 +249,7 @@ async function adminPutSettings(ctx, req) {
   if (!b || typeof b !== "object") return fail(400, "bad_json");
   const prev = (await readJSON(ctx.store, "settings")) || {};
   const s = {};
-  for (const k of ["warehouse", "delivery", "locker", "name", "phone", "email", "street", "city", "wf", "wt", "ws"]) s[k] = clean(b[k], 200);
+  for (const k of ["warehouse", "delivery", "locker", "name", "phone", "email", "street", "city", "wf", "wt", "ws", "ship"]) s[k] = clean(b[k], 200);
   s.rates = Object.fromEntries(["flakon", "tester", "sospiro"].map((k) => [k, clean(b.rates?.[k], 12)]));
   s.tgChat = prev.tgChat || null; // ustawiane tylko przez "Połącz Telegram"
   await ctx.store.setJSON("settings", s);
@@ -272,14 +272,22 @@ async function adminTelegramConnect(ctx) {
   if (!token) return fail(400, "no_token");
   let chat = ctx.env.TELEGRAM_CHAT_ID || null;
   if (!chat) {
+    let res, data;
     try {
-      const res = await ctx.fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=100`, { signal: AbortSignal.timeout(6000) });
-      const data = await res.json();
-      const msgs = (data.result || []).map((u) => u.message || u.edited_message).filter((m) => m && m.chat?.type === "private");
-      chat = msgs.length ? String(msgs[msgs.length - 1].chat.id) : null;
+      res = await ctx.fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=100`, { signal: AbortSignal.timeout(6000) });
+      data = await res.json().catch(() => null);
     } catch {
       return fail(502, "telegram_unreachable");
     }
+    // błąd Telegrama to nie to samo co "brak wiadomości": mówimy, co naprawdę się stało
+    if (!res.ok || !data?.ok) {
+      if (res.status === 429) return json({ error: "telegram_rate_limited", retryAfter: data?.parameters?.retry_after ?? null }, 429);
+      if (res.status === 401 || res.status === 404) return fail(400, "telegram_bad_token");
+      if (res.status === 409) return fail(409, "telegram_webhook");
+      return fail(502, "telegram_" + res.status);
+    }
+    const msgs = (data.result || []).map((u) => u.message || u.edited_message).filter((m) => m && m.chat?.type === "private");
+    chat = msgs.length ? String(msgs[msgs.length - 1].chat.id) : null;
     if (!chat) return fail(404, "no_chat");
     const s = (await readJSON(ctx.store, "settings")) || {};
     await ctx.store.setJSON("settings", { ...s, tgChat: chat });

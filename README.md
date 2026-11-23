@@ -15,6 +15,7 @@ Dane trzymane są w Netlify Blobs, więc nie trzeba zakładać żadnej bazy.
 3. Wejdź w **Site configuration → Environment variables** i dodaj:
    - `ADMIN_PASSWORD` - hasło do panelu (wymagane).
    - `TELEGRAM_BOT_TOKEN` - token bota (opcjonalnie, patrz niżej).
+   - `TELEGRAM_CHAT_ID` - numer Twojego czatu z botem (opcjonalnie, patrz niżej).
 4. Zrób ponowny deploy (**Deploys → Trigger deploy**), żeby zmienne zaczęły działać.
 5. Gotowe: strona dla klientów to `https://twoja-nazwa.netlify.app/`, panel to `https://twoja-nazwa.netlify.app/admin/`. Nazwę strony zmienisz w **Site configuration → Change site name**.
 
@@ -27,11 +28,15 @@ Przeciągnięcie folderu na Netlify Drop nie wystarczy, bo nie uruchamia funkcji
 3. Otwórz swojego nowego bota i wyślij mu `/start`.
 4. W panelu kliknij **Telegram**. Bot zapamięta Twój czat i wyśle wiadomość testową.
 
+Bot nie odpowiada na `/start` sam z siebie, odezwie się dopiero po kliknięciu **Telegram** w panelu. Jeśli łączenie nie chce zadziałać, napisz do **@userinfobot**, skopiuj numer `Id` i dodaj go na Netlify jako `TELEGRAM_CHAT_ID`. Wtedy strona nie musi szukać Twojego czatu.
+
 ## Codzienne użycie
 
 - Link dla klientów kopiujesz przyciskiem **Kopiuj link dla klientów**.
 - Nowe zamówienia pojawiają się w panelu same (odświeżanie co 15 s) z plakietką "nowe".
 - Nowe osoby dostają **stawki dla nowych osób** z lewej kolumny. Gdy zmienisz komuś stawkę, zostaje ona przy tej osobie.
+- **Ceny hurtowni** (flakon, tester, Sospiro) i koszt wysyłki wpisujesz w lewej kolumnie pod stawkami. Panel liczy z nich koszt w hurtowni i zysk: na górze dla całego zamówienia, pod zamówieniem dla każdej osoby. Dopłaty z katalogu (+25 zł itd.) są doliczane i klientowi, i do kosztu hurtowni. Te same ceny trafiają do wiadomości do hurtowni.
+- Przy każdym zapachu jest link **Fragrantica ↗**, który otwiera wyszukiwanie tego zapachu na Fragrantice (w panelu i na stronie dla klientów).
 - Po złożeniu zamówienia w hurtowni kliknij **Usuń wszystkie zamówienia**, żeby zacząć nową turę.
 - Nowy katalog: wyeksportuj kanał z Telegram Desktop (HTML), w panelu kliknij **Aktualizuj katalog** i wybierz `messages.html`. Strona dla klientów od razu pokaże nową listę.
 

@@ -11,7 +11,7 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 
 /* ---------- stan ---------- */
-const DEF_SETTINGS={rates:{flakon:'85',tester:'70',sospiro:'60'},warehouse:'',delivery:'Za pobraniem InPost Paczkomat',locker:'',name:'',phone:'',email:'',street:'',city:'',wf:'',wt:'58',ws:'40'};
+const DEF_SETTINGS={rates:{flakon:'85',tester:'70',sospiro:'60'},warehouse:'',delivery:'Za pobraniem InPost Paczkomat',locker:'',name:'',phone:'',email:'',street:'',city:'',wf:'',wt:'58',ws:'40',ship:''};
 let S={people:[],settings:structuredClone(DEF_SETTINGS)};
 let C={warehouse:'',items:[]};
 let CAT=[],CATMAP=new Map();
@@ -24,6 +24,12 @@ const person=id=>S.people.find(p=>p.id===id);
 const unit=(p,l)=>l.o!=null?l.o:(num(p.r[l.k])||0)+l.s;
 const pQty=p=>p.items.reduce((a,l)=>a+l.q,0);
 const pTot=p=>p.items.reduce((a,l)=>a+unit(p,l)*l.q,0);
+// koszt w hurtowni: cena hurtowni dla typu + dopłata z katalogu; null, gdy brakuje ceny hurtowni dla któregoś typu
+const WKEY={flakon:'wf',tester:'wt',sospiro:'ws'};
+const wUnit=l=>{const w=num(S.settings[WKEY[l.k]]);return w==null?null:w+l.s};
+const pCost=p=>p.items.reduce((a,l)=>{const c=wUnit(l);return a==null||c==null?null:a+c*l.q},0);
+function profitText(p){if(!p.items.length)return'';const c=pCost(p);
+  return c==null?'Zysk: uzupełnij ceny hurtowni po lewej.':`Hurtownia ${zl(c)}, zysk <b class="${pTot(p)-c<0?'neg':'pos'}">${zl(pTot(p)-c)}</b>`}
 
 function fromServer(state){
   const rates=S.settings.rates;
@@ -41,7 +47,7 @@ async function api(path,opts={}){
   const res=await fetch(path,{...opts,headers:{'content-type':'application/json','x-admin-key':KEY||'',...(opts.headers||{})}});
   let data=null;try{data=await res.json()}catch(e){}
   if(res.status===401){showLogin('Złe hasło albo zostało zmienione. Zaloguj się ponownie.');throw Object.assign(new Error('unauthorized'),{status:401})}
-  if(!res.ok)throw Object.assign(new Error((data&&data.error)||'http_'+res.status),{status:res.status});
+  if(!res.ok)throw Object.assign(new Error((data&&data.error)||'http_'+res.status),{status:res.status,data});
   return data;
 }
 const pend=new Map();
@@ -119,11 +125,15 @@ function renderTally(){
   const tot=S.people.reduce((a,p)=>a+pTot(p),0),qty=S.people.reduce((a,p)=>a+pQty(p),0);
   const paid=S.people.filter(p=>p.paid).reduce((a,p)=>a+pTot(p),0);
   const withSum=S.people.filter(p=>pTot(p)>0);
+  const costs=S.people.map(pCost);const cost=costs.every(c=>c!=null)?costs.reduce((a,c)=>a+c,0):null;
+  const ship=num(S.settings.ship)||0;const profit=cost==null?null:tot-cost-ship;
   $('#tally').innerHTML=`<div class="tally-nums">
     <div class="big">${esc(zl(tot).replace(' zł',''))}<small>zł razem</small></div>
     <div class="stat"><b>${qty}</b>szt. w zamówieniu</div>
     <div class="stat paid"><b>${zl(paid)}</b>zapłacone</div>
-    <div class="stat unpaid"><b>${zl(tot-paid)}</b>do odebrania</div></div>
+    <div class="stat unpaid"><b>${zl(tot-paid)}</b>do odebrania</div>
+    ${qty?`<div class="stat"><b>${cost==null?'?':zl(cost+ship)}</b>koszt hurtowni${ship?' z wysyłką':''}</div>
+    <div class="stat profit${profit!=null&&profit<0?' neg':''}"><b>${profit==null?'?':zl(profit)}</b>${profit==null?'zysk: uzupełnij ceny hurtowni':'zysk'}</div>`:''}</div>
     ${withSum.length?`<div class="bar" role="img" aria-label="Udział osób w kwocie">${withSum.map(p=>`<span class="${p.paid?'':'unp'}" style="flex-grow:${pTot(p)};background-color:${COLORS[p.c%COLORS.length]}" title="${esc(p.name)}: ${zl(pTot(p))}${p.paid?' (zapłacone)':''}"></span>`).join('')}</div>
     <div class="legend">${withSum.map(p=>`<span><i style="background:${COLORS[p.c%COLORS.length]}"></i>${esc(p.name)} ${zl(pTot(p))}</span>`).join('')}<span>paski w kreskę = jeszcze nie zapłacili</span></div>`:''}`;
 }
@@ -138,7 +148,10 @@ function renderPeople(){
     :`<li class="empty" style="padding:18px 10px"><strong>Brak zamówień</strong>Wyślij znajomym link do strony albo dodaj osobę ręcznie.</li>`;
 }
 function rateInputs(rates,attr){return Object.keys(TYPES).map(k=>`<div class="rate"><label for="${attr}-${k}">${TYPES[k]}</label><div class="money"><input class="in" id="${attr}-${k}" ${attr}="${k}" inputmode="decimal" value="${esc(rates[k]??'')}"></div></div>`).join('')}
-function renderDefaults(){$('#defRates').innerHTML=rateInputs(S.settings.rates,'data-def');}
+function renderDefaults(){$('#defRates').innerHTML=rateInputs(S.settings.rates,'data-def');
+  const st=S.settings;
+  $('#whRates').innerHTML=Object.keys(TYPES).map(k=>`<div class="rate"><label for="wh-${k}">${TYPES[k]}</label><div class="money"><input class="in" id="wh-${k}" data-wh="${WKEY[k]}" inputmode="decimal" value="${esc(st[WKEY[k]]??'')}"></div></div>`).join('')
+    +`<div class="rate"><label for="wh-ship" title="Koszt wysyłki z hurtowni, odejmowany od zysku">Wysyłka</label><div class="money"><input class="in" id="wh-ship" data-wh="ship" inputmode="decimal" value="${esc(st.ship??'')}"></div></div>`;}
 function renderPerson(){
   const el=$('#personPanel');const p=person(ui.sel);
   if(!p){el.innerHTML=`<div class="empty" style="padding:70px 24px"><strong>${S.people.length?'Wybierz osobę z listy':'Czekam na zamówienia'}</strong>Zamówienia ze strony pojawią się tu same. Możesz też dodać osobę ręcznie i klikać perfumy w katalogu.</div>`;return}
@@ -150,20 +163,20 @@ function renderPerson(){
     <div class="when">${p.source==='web'?'Zamówienie ze strony'+(p.createdAt?', złożone '+when(p.createdAt):'')+(p.updatedAt&&p.updatedAt!==p.createdAt?', zmienione '+when(p.updatedAt):''):'Dodane ręcznie w panelu'}</div>
     <div class="prates">${rateInputs(p.r,'data-rate')}</div>
     ${p.items.length?`<div class="lines-wrap"><table class="lines"><thead><tr><th>Perfumy</th><th>Ilość</th><th class="r">Cena za szt.</th><th class="r">Razem</th><th><span class="sr">Usuń</span></th></tr></thead><tbody>
-    ${p.items.map((l,i)=>`<tr data-i="${i}"><td><div class="lname">${esc(l.n)}</div><div class="badges">${l.k!=='flakon'?`<span class="b ${l.k==='tester'?'t':'p'}">${TYPES[l.k]}</span>`:''}${l.s?`<span class="b s">+${l.s} zł dopłaty</span>`:''}${missing(l)?'<span class="b x">brak w obecnym katalogu</span>':''}</div></td>
+    ${p.items.map((l,i)=>`<tr data-i="${i}"><td><div class="lname">${esc(l.n)}</div><div class="badges">${l.k!=='flakon'?`<span class="b ${l.k==='tester'?'t':'p'}">${TYPES[l.k]}</span>`:''}${l.s?`<span class="b s">+${l.s} zł dopłaty</span>`:''}${missing(l)?'<span class="b x">brak w obecnym katalogu</span>':''}${fragLink(l.n)}</div></td>
       <td><div class="qty"><button data-dq="-1" aria-label="Mniej">−</button><span>${l.q}</span><button data-dq="1" aria-label="Więcej">+</button></div></td>
       <td><div class="pricecell">${l.o!=null?`<button class="reset" data-reset title="Wróć do stawki osoby">auto</button>`:''}<div class="money pricein${l.o!=null?' ov':''}"><input class="in" data-ov inputmode="decimal" value="${unit(p,l)}" aria-label="Cena za sztukę" title="${l.o!=null?'Cena ręczna':'Stawka '+TYPES[l.k].toLowerCase()+(l.s?' + dopłata '+l.s+' zł':'')}"></div></div></td>
       <td class="r" data-ls>${zl(unit(p,l)*l.q)}</td>
       <td class="r"><button class="x" data-rm aria-label="Usuń pozycję">×</button></td></tr>`).join('')}
     </tbody></table></div>`:`<div class="empty" style="border-top:1px solid var(--line)"><strong>${esc(p.name)} nie ma jeszcze perfum</strong>Kliknij pozycję w katalogu, żeby ją dodać.</div>`}
-    <div class="pfoot"><span class="hint">${pQty(p)} szt. Zmiana stawki przelicza wszystkie pozycje bez ręcznej ceny.</span><span class="tot" id="ptot">${zl(pTot(p))}</span></div>`;
+    <div class="pfoot"><span class="hint">${pQty(p)} szt. Zmiana stawki przelicza wszystkie pozycje bez ręcznej ceny.<span class="pprofit" id="pprofit">${profitText(p)}</span></span><span class="tot" id="ptot">${zl(pTot(p))}</span></div>`;
 }
 function renderCatalog(){
   const words=ui.q.trim().toUpperCase().split(/\s+/).filter(Boolean);
   const list=CAT.filter(i=>(ui.g==='all'||i.g===ui.g)&&(ui.t==='all'||(ui.t==='T'?i.t:ui.t==='P'?i.p:!i.t))&&words.every(w=>i.key.includes(w)));
   const p=person(ui.sel);const inCart=new Map(p?p.items.map(l=>[l.id,l.q]):[]);
   $('#catInfo').textContent=`${list.length} z ${CAT.length}`;
-  $('#clist').innerHTML=list.slice(0,ui.limit).map(i=>`<li class="ci"><div><div class="cn">${hl(i.name,ui.q.trim())}</div><div class="badges">${i.t?'<span class="b t">Tester</span>':''}${i.p?'<span class="b p">Sospiro promo</span>':''}${i.s?`<span class="b s">+${i.s} zł</span>`:''}<span class="cp">${GLABEL[i.g]||''}${p?`, dla ${esc(p.name)}: ${zl((num(p.r[i.k])||0)+i.s)}`:''}</span></div></div>
+  $('#clist').innerHTML=list.slice(0,ui.limit).map(i=>`<li class="ci"><div><div class="cn">${hl(i.name,ui.q.trim())}</div><div class="badges">${i.t?'<span class="b t">Tester</span>':''}${i.p?'<span class="b p">Sospiro promo</span>':''}${i.s?`<span class="b s">+${i.s} zł</span>`:''}<span class="cp">${GLABEL[i.g]||''}${p?`, dla ${esc(p.name)}: ${zl((num(p.r[i.k])||0)+i.s)}`:''}</span>${fragLink(i.name)}</div></div>
     <button class="addbtn${inCart.has(i.id)?' in-cart':''}" data-add="${esc(i.id)}" ${p?'':'disabled title="Najpierw wybierz osobę"'}>${inCart.has(i.id)?'+1 (×'+inCart.get(i.id)+')':'Dodaj'}</button></li>`).join('')
     +(list.length>ui.limit?`<li><button class="btn more" id="more">Pokaż więcej (${list.length-ui.limit})</button></li>`:'')
     +(!list.length?`<li class="empty"><strong>Nic nie pasuje</strong>Zmień wyszukiwanie lub filtr.</li>`:'');
@@ -177,7 +190,7 @@ function renderFilters(){
 function renderAll(){renderTally();renderPeople();renderDefaults();renderPerson();renderFilters();renderCatalog();}
 function refreshNumbers(){renderTally();renderPeople();renderCatalog();const p=person(ui.sel);if(!p)return;
   document.querySelectorAll('#personPanel tr[data-i]').forEach(tr=>{const l=p.items[+tr.dataset.i];if(!l)return;tr.querySelector('[data-ls]').textContent=zl(unit(p,l)*l.q);const inp=tr.querySelector('[data-ov]');if(l.o==null&&document.activeElement!==inp)inp.value=unit(p,l)});
-  const t=$('#ptot');if(t)t.textContent=zl(pTot(p));}
+  const t=$('#ptot');if(t)t.textContent=zl(pTot(p));const pr=$('#pprofit');if(pr)pr.innerHTML=profitText(p);}
 
 /* ---------- zdarzenia ---------- */
 function select(id){ui.sel=id;ui.fresh.delete(id);renderAll()}
@@ -188,6 +201,7 @@ $('#people').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches
 $('#defRates').addEventListener('input',e=>{const k=e.target.dataset.def;if(!k)return;S.settings.rates[k]=e.target.value;
   // osoby bez własnych stawek (świeże zamówienia ze strony) idą za domyślnymi
   S.people.forEach(p=>{if(!p.hasMeta)p.r[k]=e.target.value});saveSettings();refreshNumbers()});
+$('#whRates').addEventListener('input',e=>{const k=e.target.dataset.wh;if(!k)return;S.settings[k]=e.target.value;saveSettings();refreshNumbers()});
 $('#clearAll').addEventListener('click',async()=>{if(!S.people.length)return;
   if(!confirm(`Usunąć wszystkie zamówienia (${S.people.length})? Tego nie da się cofnąć. Zrób to po złożeniu zamówienia w hurtowni.`))return;
   const ids=S.people.map(p=>p.id);ids.forEach(dropPending);
@@ -222,8 +236,17 @@ $('#copyLink').addEventListener('click',async()=>{const link=location.origin+'/'
 $('#tgBtn').addEventListener('click',async()=>{
   if(!TG.token){alert('Powiadomienia na Telegramie nie są jeszcze skonfigurowane.\n\n1. Na Telegramie napisz do @BotFather, wyślij /newbot i utwórz bota.\n2. Skopiuj token bota i dodaj go na Netlify jako zmienną TELEGRAM_BOT_TOKEN, potem zrób ponowny deploy.\n3. Napisz /start do swojego bota i kliknij tu jeszcze raz.');return}
   try{await api('/api/admin/telegram',{method:'POST'});TG.chat=true;toast('Gotowe, sprawdź Telegram. Powiadomienia są włączone.')}
-  catch(e){if(e.message==='no_chat')alert('Bot jeszcze nie dostał od Ciebie wiadomości. Otwórz swojego bota na Telegramie, wyślij /start i kliknij ten przycisk ponownie.');
-    else if(e.status!==401)toast('Nie udało się połączyć z Telegramem ('+e.message+').')}});
+  catch(e){if(e.status===401)return;alert(tgError(e))}});
+function tgError(e){const m=e.message;
+  if(m==='no_chat')return 'Bot jeszcze nie dostał od Ciebie wiadomości. Otwórz swojego bota na Telegramie, wyślij /start i kliknij ten przycisk ponownie.\n\nMożesz też wpisać swój numer czatu na Netlify jako TELEGRAM_CHAT_ID (numer poda Ci bot @userinfobot).';
+  if(m==='telegram_rate_limited'||m==='telegram_429'){const s=e.data&&e.data.retryAfter;
+    return 'Telegram chwilowo blokuje bota, bo dostał za dużo zapytań naraz. To nie znaczy, że coś jest źle ustawione.\n\nOdczekaj'+(s?(s<90?s+' s':'około '+Math.ceil(s/60)+' min'):'kilka minut')+' i kliknij ten przycisk jeden raz.'}
+  if(m==='telegram_bad_token'||m==='telegram_401')return 'Telegram nie rozpoznaje tokenu bota. Sprawdź zmienną TELEGRAM_BOT_TOKEN na Netlify (po /revoke w @BotFather trzeba wpisać nowy token) i zrób ponowny deploy.';
+  if(m==='telegram_webhook')return 'Ten bot jest podpięty do innej usługi (ma ustawiony webhook), więc strona nie widzi Twoich wiadomości. Wpisz na Netlify TELEGRAM_CHAT_ID albo załóż nowego bota.';
+  if(m==='telegram_403')return 'Bot nie może do Ciebie pisać. Otwórz bota na Telegramie, kliknij Start (albo odblokuj go) i spróbuj ponownie.';
+  if(m==='telegram_400')return 'Telegram odrzucił numer czatu. Sprawdź TELEGRAM_CHAT_ID na Netlify albo usuń tę zmienną.';
+  if(m==='telegram_unreachable'||m==='network')return 'Serwer nie mógł połączyć się z Telegramem. Spróbuj za chwilę.';
+  return 'Nie udało się połączyć z Telegramem ('+m+').'}
 
 /* aktualizacja katalogu */
 $('#updCat').addEventListener('click',()=>$('#catFile').click());
@@ -265,7 +288,7 @@ function regen(){const r=buildMsg();$('#msgText').value=r.text;$('#msgHint').tex
 $('#openMsg').addEventListener('click',()=>{fillForm();regen();dlg.showModal();});
 $('#closeMsg').addEventListener('click',()=>dlg.close());
 dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-$('#msgForm').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S.settings[k]=e.target.value;saveSettings();regen();});
+$('#msgForm').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S.settings[k]=e.target.value;saveSettings();regen();if(k in{wf:1,wt:1,ws:1}){renderDefaults();refreshNumbers()}});
 $('#regen').addEventListener('click',regen);
 $('#copyMsg').addEventListener('click',async()=>{const ta=$('#msgText');try{await navigator.clipboard.writeText(ta.value);toast('Skopiowano wiadomość')}catch(e){ta.select();try{document.execCommand('copy');toast('Skopiowano wiadomość')}catch(_){toast('Zaznacz tekst i skopiuj Ctrl+C')}}});
 

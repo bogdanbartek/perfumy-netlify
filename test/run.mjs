@@ -126,6 +126,14 @@ console.log("Strona klienta");
   d.querySelector("[data-add]").click();
   assert.match(d.querySelector("#barText").textContent, /3 sztuki/);
   ok("wyszukiwanie, filtr testerów, koszyk");
+  type(w, d.querySelector("#q"), "sauvage");
+  const frag = d.querySelector("#clist a.frag");
+  assert.ok(frag && frag.target === "_blank");
+  assert.match(frag.href, /^https:\/\/www\.fragrantica\.com\/search\/\?query=christian%20dior%20sauvage/);
+  assert.ok(!/ml|edp|premium/i.test(decodeURIComponent(frag.href.split("query=")[1])), "bez pojemności i dopisków");
+  assert.ok(d.querySelector("#cartList a.frag"));
+  type(w, d.querySelector("#q"), "");
+  ok("link do Fragrantiki w katalogu i koszyku");
 
   d.querySelector("#sendForm").dispatchEvent(new w.Event("submit", { cancelable: true }));
   await tick(60);
@@ -188,6 +196,14 @@ console.log("Panel admina");
   assert.equal(meta.o[sauvage], 90);
   ok("stawki, ręczna cena i zapłacone zapisane na serwerze");
 
+  // ceny hurtowni i zysk: Adrian ma 1 x Sauvage za 90 zł, flakon w hurtowni 50 zł
+  assert.match(d.querySelector("#pprofit").textContent, /uzupełnij/);
+  assert.match(d.querySelector("#tally").textContent, /zysk: uzupełnij/);
+  type(w, d.querySelector('[data-wh="wf"]'), "50");
+  assert.match(d.querySelector("#pprofit").textContent, /Hurtownia 50 zł, zysk 40 zł/);
+  assert.ok(d.querySelector("#personPanel a.frag"));
+  ok("ceny hurtowni w panelu i zysk osoby");
+
   // Kasia: domyślne stawki, kilian +35, testery
   [...d.querySelectorAll("#people .person")][1].click();
   assert.match(d.querySelector("#ptot").textContent, /70/); // sam tester po edycji klienta
@@ -228,6 +244,19 @@ console.log("Panel admina");
   assert.match(msg, /TESTERY\n\n1 x /);
   assert.match(msg, /1 szt\. x 58 PLN = 58 PLN \(testery\)/);
   assert.match(msg, /DOPŁATY: 35 PLN/);
+  assert.match(msg, /4 szt. x 50 PLN = 200 PLN/); // cena hurtowni z panelu trafia do wiadomości
+  // zysk całości: przychód - (hurtownia + dopłaty) - wysyłka
+  type(w, d.querySelector('[data-wh="ship"]'), "20");
+  const tally = d.querySelector("#tally").textContent;
+  const big = Number(d.querySelector("#tally .big").firstChild.textContent.replace(/\s/g, "").replace(",", "."));
+  // Adrian 90; Kasia 120 (kilian 85+35) + 70 tester; Bartek 85 sauvage; Ola 85 => koszt 50+85+58+50+50 = 293, + 20 wysyłki
+  assert.equal(big, 90 + 190 + 85 + 85);
+  assert.match(tally, /313 zł\s*koszt hurtowni z wysyłką/);
+  assert.match(tally, /137 zł\s*zysk/);
+  await tick(900);
+  const sset = JSON.parse(store.m.get("settings"));
+  assert.equal(sset.wf, "50"); assert.equal(sset.ship, "20");
+  ok("zysk całości z wysyłką, ceny hurtowni zapisane");
   d.querySelector("#closeMsg").click();
   ok("wiadomość do hurtowni");
 
@@ -237,6 +266,24 @@ console.log("Panel admina");
   await tick(80);
   assert.equal(JSON.parse(store.m.get("settings")).tgChat, "777");
   ok("łączenie z Telegramem zapisuje czat");
+
+  // Telegram blokuje (429): panel mówi prawdę zamiast "bot nie dostał wiadomości"
+  let alerted = "";
+  w.alert = (m) => { alerted = m; };
+  const realFetch = ctx.fetch;
+  ctx.fetch = async (u) => String(u).includes("/getUpdates")
+    ? new Response(JSON.stringify({ ok: false, error_code: 429, parameters: { retry_after: 32 } }), { status: 429 })
+    : new Response("{}");
+  d.querySelector("#tgBtn").click();
+  await tick(80);
+  assert.match(alerted, /chwilowo blokuje/);
+  assert.match(alerted, /32 s/);
+  ctx.fetch = async (u) => new Response(JSON.stringify({ ok: false, error_code: 401 }), { status: 401 });
+  d.querySelector("#tgBtn").click();
+  await tick(80);
+  assert.match(alerted, /nie rozpoznaje tokenu/);
+  ctx.fetch = realFetch;
+  ok("błędy Telegrama opisane wprost (blokada, zły token)");
 
   // aktualizacja katalogu przez upload (parser w przeglądarce)
   const expPath = join(root, "test", "messages.html");

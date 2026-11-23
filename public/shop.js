@@ -48,7 +48,7 @@ function renderCatalog(){
   for(const i of list.slice(0,ui.limit)){
     if(i.brand!==prevBrand&&!words.length){html+=`<li class="bh">${esc(i.brand)}</li>`;prevBrand=i.brand}
     const q=inCart.get(i.id)||0;
-    html+=`<li class="ci${q?' on':''}"><div><div class="cn">${hl(i.name,ui.q.trim())}</div><div class="badges">${i.t?'<span class="b t">Tester</span>':''}<span class="cp">${GLABEL[i.g]||''}</span></div></div>
+    html+=`<li class="ci${q?' on':''}"><div><div class="cn">${hl(i.name,ui.q.trim())}</div><div class="badges">${i.t?'<span class="b t">Tester</span>':''}<span class="cp">${GLABEL[i.g]||''}</span>${fragLink(i.name)}</div></div>
       ${q?`<div class="qty" data-id="${esc(i.id)}"><button data-dq="-1" aria-label="Mniej">−</button><span>${q}</span><button data-dq="1" aria-label="Więcej">+</button></div>`
          :`<button class="addbtn" data-add="${esc(i.id)}">Dodaj</button>`}</li>`;
   }
@@ -67,7 +67,7 @@ function setQty(id,q){
 }
 function renderCart(){
   const n=qty();
-  $('#cartList').innerHTML=cart.length?cart.map(l=>`<li class="cl"><div class="cl-n">${esc(l.n)}${l.k==='tester'?' <span class="b t">Tester</span>':''}${CATMAP.size&&!CATMAP.has(l.id)?' <span class="b x">brak w katalogu</span>':''}</div>
+  $('#cartList').innerHTML=cart.length?cart.map(l=>`<li class="cl"><div class="cl-n">${esc(l.n)}${l.k==='tester'?' <span class="b t">Tester</span>':''}${CATMAP.size&&!CATMAP.has(l.id)?' <span class="b x">brak w katalogu</span>':''} ${fragLink(l.n)}</div>
       <div class="qty" data-id="${esc(l.id)}"><button data-dq="-1" aria-label="Mniej">−</button><span>${l.q}</span><button data-dq="1" aria-label="Więcej">+</button></div></li>`).join('')
     :`<li class="empty cart-empty"><strong>Pusto</strong>Kliknij „Dodaj” przy zapachu, który chcesz.</li>`;
   const existing=!!(mine&&mine.id);
