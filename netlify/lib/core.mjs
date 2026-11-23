@@ -50,10 +50,16 @@ async function loadCatalog(ctx) {
   return c && Array.isArray(c.items) ? c : ctx.defaultCatalog;
 }
 
+// Zmienne z Netlify bywają wklejone ze spacją, w cudzysłowie albo razem z nazwą ("TELEGRAM_BOT_TOKEN=..."): czyścimy to
+const unquote = (x) => x.trim().replace(/^["']+|["']+$/g, "").trim();
+const envVal = (v, name) => unquote(unquote(String(v ?? "")).replace(new RegExp("^" + name + "\s*=\s*", "i"), ""));
+const tgToken = (ctx) => envVal(ctx.env.TELEGRAM_BOT_TOKEN, "TELEGRAM_BOT_TOKEN").replace(/^bot(?=\d)/i, "").replace(/\s+/g, "");
+const tgChatEnv = (ctx) => envVal(ctx.env.TELEGRAM_CHAT_ID, "TELEGRAM_CHAT_ID").replace(/\s+/g, "");
+
 async function telegram(ctx, text) {
-  const token = ctx.env.TELEGRAM_BOT_TOKEN;
+  const token = tgToken(ctx);
   if (!token) return { ok: false, reason: "no_token" };
-  let chat = ctx.env.TELEGRAM_CHAT_ID;
+  let chat = tgChatEnv(ctx);
   if (!chat) chat = (await readJSON(ctx.store, "settings"))?.tgChat;
   if (!chat) return { ok: false, reason: "no_chat" };
   try {
@@ -196,7 +202,7 @@ async function adminState(ctx) {
     catalog,
     settings: settings || {},
     orders,
-    telegram: { token: !!ctx.env.TELEGRAM_BOT_TOKEN, chat: !!(ctx.env.TELEGRAM_CHAT_ID || settings?.tgChat) },
+    telegram: { token: !!tgToken(ctx), chat: !!(tgChatEnv(ctx) || settings?.tgChat) },
   });
 }
 
@@ -268,9 +274,9 @@ async function adminPutCatalog(ctx, req) {
 }
 
 async function adminTelegramConnect(ctx) {
-  const token = ctx.env.TELEGRAM_BOT_TOKEN;
+  const token = tgToken(ctx);
   if (!token) return fail(400, "no_token");
-  let chat = ctx.env.TELEGRAM_CHAT_ID || null;
+  let chat = tgChatEnv(ctx) || null;
   if (!chat) {
     let res, data;
     try {
@@ -293,7 +299,9 @@ async function adminTelegramConnect(ctx) {
     await ctx.store.setJSON("settings", { ...s, tgChat: chat });
   }
   const r = await telegram(ctx, "✅ Powiadomienia o zamówieniach perfum są włączone.");
-  return r.ok ? json({ ok: true }) : fail(502, r.reason || "send_failed");
+  if (r.ok) return json({ ok: true });
+  if (r.reason === "telegram_401" || r.reason === "telegram_404") return fail(400, "telegram_bad_token");
+  return fail(502, r.reason || "send_failed");
 }
 
 /* ---------------- router ---------------- */

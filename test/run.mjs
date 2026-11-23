@@ -282,8 +282,17 @@ console.log("Panel admina");
   d.querySelector("#tgBtn").click();
   await tick(80);
   assert.match(alerted, /nie rozpoznaje tokenu/);
+  // token wklejony razem z nazwą zmiennej i spacjami: serwer go czyści
+  let usedUrl = "";
+  ctx.fetch = async (u) => { usedUrl = String(u); return new Response(JSON.stringify({ ok: true })); };
+  ctx.env.TELEGRAM_BOT_TOKEN = ' TELEGRAM_BOT_TOKEN="123:ABC" ';
+  ctx.env.TELEGRAM_CHAT_ID = " 42 ";
+  d.querySelector("#tgBtn").click();
+  await tick(80);
+  assert.equal(usedUrl, "https://api.telegram.org/bot123:ABC/sendMessage");
+  ctx.env.TELEGRAM_BOT_TOKEN = "x";
   ctx.fetch = realFetch;
-  ok("błędy Telegrama opisane wprost (blokada, zły token)");
+  ok("błędy Telegrama opisane wprost (blokada, zły token), token z Netlify czyszczony");
 
   // aktualizacja katalogu przez upload (parser w przeglądarce)
   const expPath = join(root, "test", "messages.html");

@@ -241,7 +241,7 @@ function tgError(e){const m=e.message;
   if(m==='no_chat')return 'Bot jeszcze nie dostał od Ciebie wiadomości. Otwórz swojego bota na Telegramie, wyślij /start i kliknij ten przycisk ponownie.\n\nMożesz też wpisać swój numer czatu na Netlify jako TELEGRAM_CHAT_ID (numer poda Ci bot @userinfobot).';
   if(m==='telegram_rate_limited'||m==='telegram_429'){const s=e.data&&e.data.retryAfter;
     return 'Telegram chwilowo blokuje bota, bo dostał za dużo zapytań naraz. To nie znaczy, że coś jest źle ustawione.\n\nOdczekaj'+(s?(s<90?s+' s':'około '+Math.ceil(s/60)+' min'):'kilka minut')+' i kliknij ten przycisk jeden raz.'}
-  if(m==='telegram_bad_token'||m==='telegram_401')return 'Telegram nie rozpoznaje tokenu bota. Sprawdź zmienną TELEGRAM_BOT_TOKEN na Netlify (po /revoke w @BotFather trzeba wpisać nowy token) i zrób ponowny deploy.';
+  if(m==='telegram_bad_token'||m==='telegram_401'||m==='telegram_404')return 'Telegram nie rozpoznaje tokenu bota. Sprawdź na Netlify zmienną TELEGRAM_BOT_TOKEN: w polu Value ma być sam token, np. 1234567890:AAH..., bez nazwy zmiennej i bez spacji. Po /revoke w @BotFather trzeba wpisać nowy token. Potem zrób ponowny deploy.';
   if(m==='telegram_webhook')return 'Ten bot jest podpięty do innej usługi (ma ustawiony webhook), więc strona nie widzi Twoich wiadomości. Wpisz na Netlify TELEGRAM_CHAT_ID albo załóż nowego bota.';
   if(m==='telegram_403')return 'Bot nie może do Ciebie pisać. Otwórz bota na Telegramie, kliknij Start (albo odblokuj go) i spróbuj ponownie.';
   if(m==='telegram_400')return 'Telegram odrzucił numer czatu. Sprawdź TELEGRAM_CHAT_ID na Netlify albo usuń tę zmienną.';
