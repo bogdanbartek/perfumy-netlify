@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zamów perfumy</title>
+<meta name="description" content="Wybierz perfumy z katalogu i wyślij zamówienie.">
+<meta name="theme-color" content="#ECEEF3">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='9' y='3' width='14' height='6' rx='2' fill='%23A86D12'/%3E%3Crect x='5' y='10' width='22' height='19' rx='5' fill='%232B2233'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/shop.css">
+</head>
+<body class="shop">
+<div class="wrap shop-wrap">
+  <header class="shop-top">
+    <h1>Zamów perfumy</h1>
+    <p class="lede">Wybierz zapachy, wpisz swój nick i wyślij. O cenie dogadamy się osobno.</p>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main class="shop-grid">
+    <section class="panel shop-cat" aria-label="Katalog">
+      <div class="shop-filters">
+        <input class="in" id="q" type="search" placeholder="Szukaj, np. sauvage, tom ford" autocomplete="off" aria-label="Szukaj perfum">
+        <div class="seg scroll" id="gf"></div>
+        <label class="brand-pick"><span class="sr">Marka</span><select class="in" id="brand"><option value="">Wszystkie marki</option></select></label>
+      </div>
+      <p class="hint count" id="catInfo">Ładowanie katalogu…</p>
+      <ul class="clist shop-list" id="clist"></ul>
+    </section>
+
+    <aside class="panel cart" id="cart" aria-label="Twoje zamówienie">
+      <div class="cart-h">
+        <h2>Twoje zamówienie</h2>
+        <button class="x cart-close" id="cartClose" aria-label="Zamknij">×</button>
+      </div>
+      <ul class="cart-list" id="cartList"></ul>
+      <form class="cart-form" id="sendForm" autocomplete="on">
+        <label for="nick" class="lbl">Twój nick lub imię</label>
+        <input class="in" id="nick" name="nick" maxlength="40" placeholder="np. Adrian" autocomplete="nickname" required>
+        <input class="hp" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="btn primary send" id="sendBtn" type="submit">Wyślij zamówienie</button>
+        <p class="hint" id="sendHint"></p>
+      </form>
+      <div class="cart-extra" id="cartExtra" hidden>
+        <button class="btn ghost danger" id="cancelOrder" type="button">Anuluj zamówienie</button>
+        <button class="btn ghost" id="newOrder" type="button">Zamów dla innej osoby</button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="bar-bottom" id="barBottom" hidden>
+  <span id="barText"></span>
+  <button class="btn primary" id="barOpen">Przejdź do zamówienia</button>
+</div>
+
+<section class="done" id="done" hidden aria-live="polite">
+  <div class="done-card">
+    <div class="done-mark" aria-hidden="true"></div>
+    <h2 id="doneTitle">Zamówienie wysłane</h2>
+    <p id="doneText"></p>
+    <ul class="cart-list static" id="doneList"></ul>
+    <div class="done-actions">
+      <button class="btn primary" id="doneEdit">Zmień zamówienie</button>
+      <button class="btn" id="doneNew">Zamów dla innej osoby</button>
+    </div>
+    <p class="hint">Na tym telefonie lub komputerze zawsze możesz tu wrócić i poprawić zamówienie.</p>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/shared.js"></script>
+<script src="/shop.js"></script>
+</body>
+</html>

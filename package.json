@@ -1,0 +1,17 @@
+{
+  "name": "perfumy-zamowienia",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Strona do zbierania zamówień perfum od znajomych + panel admina (Netlify)",
+  "scripts": {
+    "dev": "netlify dev",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.10"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}
