@@ -93,13 +93,18 @@ async function page(file, url, prep) {
   const w = dom.window;
   w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   w.HTMLDialogElement.prototype.close = function () { this.open = false; };
-  w.confirm = () => true; w.alert = () => {}; w.prompt = () => {};
+  w.confirm = () => true; w.alert = () => {}; w.prompt = () => {}; w.scrollTo = () => {};
   w.fetch = async (u, o = {}) => {
     const res = await handle(new Request(new URL(u, url), { method: o.method || "GET", headers: o.headers, body: o.body }), ctx);
     const text = await res.text();
     return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
   };
   w.structuredClone = structuredClone;
+  Object.assign(w, { DecompressionStream, Response, TextDecoder });
+  // jsdom nie ma Blob.text()/arrayBuffer(), które mają przeglądarki
+  const read = (blob, how) => new Promise((res) => { const fr = new w.FileReader(); fr.onload = () => res(fr.result); fr[how](blob); });
+  w.Blob.prototype.text ??= function () { return read(this, "readAsText"); };
+  w.Blob.prototype.arrayBuffer ??= function () { return read(this, "readAsArrayBuffer"); };
   if (prep) prep(w);
   const errs = [];
   w.addEventListener("error", (e) => errs.push(e.message));
@@ -201,7 +206,7 @@ console.log("Panel admina");
   assert.match(d.querySelector("#tally").textContent, /zysk: uzupełnij/);
   type(w, d.querySelector('[data-wh="wf"]'), "50");
   assert.match(d.querySelector("#pprofit").textContent, /Hurtownia 50 zł, zysk 40 zł/);
-  assert.ok(d.querySelector("#personPanel a.frag"));
+  assert.match(d.querySelector("#personPanel a.lname").href, /fragrantica\.com\/search/);
   ok("ceny hurtowni w panelu i zysk osoby");
 
   // Kasia: domyślne stawki, kilian +35, testery
@@ -304,9 +309,170 @@ console.log("Panel admina");
     ok(`parser eksportu w przeglądarce (${parsed.items.length} pozycji)`);
   }
 
+  /* ---------- funkcje z aplikacji na komputer ---------- */
+  const sel = (nick) => [...d.querySelectorAll("#people .person")].find((x) => x.querySelector(".nm").textContent === nick).click();
+  const yes = async () => { await tick(10); assert.equal(d.querySelector("#askDlg").open, true); d.querySelector("#askYes").click(); await tick(20); };
+  const no = async () => { await tick(10); d.querySelector("#askNo").click(); await tick(20); };
+
+  // wspólnicy: domyślnie Bodzio i Adi, zamówienie z linku ?od=adi trafia do Adiego
+  await call("POST", "/api/order", { nick: "Zosia", ref: "adi", items: [{ id: sauvage, q: 1 }] });
+  d.dispatchEvent(new w.Event("visibilitychange"));
+  await tick(150);
+  st = await call("GET", "/api/admin/state", null, A);
+  assert.equal(st.data.orders.find((o) => o.nick === "Zosia").ref, "adi");
+  sel("Zosia");
+  assert.equal(d.querySelector("#pw").value, "1");
+  assert.match(d.querySelector("#personPanel .when").textContent, /link od: adi/);
+  d.querySelector('#obar [data-wf="1"]').click();
+  assert.deepEqual([...d.querySelectorAll("#people .nm")].map((x) => x.textContent), ["Zosia"]);
+  d.querySelector('#obar [data-wf="all"]').click();
+  // Bartka przypisujemy do Adiego
+  sel("Bartek");
+  d.querySelector("#pw").value = "1";
+  d.querySelector("#pw").dispatchEvent(new w.Event("change", { bubbles: true }));
+  await tick(800);
+  st = await call("GET", "/api/admin/state", null, A);
+  assert.equal(st.data.orders.find((o) => o.nick === "Bartek").meta.w, 1);
+  assert.match(d.querySelector("#tally .earn").textContent, /Bodzio.*Adi.*Razem/s);
+  ok("wspólnicy: link od wspólnika, filtr, przypisanie i zarobek każdego");
+
+  // linki dla klientów
+  d.querySelector("#copyLink").click();
+  assert.match(d.querySelector("#links").textContent, /https:\/\/x\.test\/\?od=Adi/);
+  d.querySelector("#closeLink").click();
+  ok("linki dla klientów od każdego wspólnika");
+
+  // dostawa: Kasia (kilian 120 + tester 70) zapłaciła, potem tester nie przyszedł => zwrot 70
+  sel("Kasia");
+  d.querySelector("#ppaid").click();
+  await tick(20);
+  d.querySelector("#dlvMode").click();
+  await tick(10);
+  const testerRow = [...d.querySelectorAll("#personPanel tr[data-i]")].find((tr) => /Tester/.test(tr.textContent));
+  const arr = testerRow.querySelector("[data-arr]");
+  arr.checked = false;
+  arr.dispatchEvent(new w.Event("change", { bubbles: true }));
+  assert.match(d.querySelector("#ppaid").textContent, /Do zwrotu 70 zł/);
+  assert.match(d.querySelector("#tally").textContent, /1 szt\.\s*nie przyszło/);
+  assert.match(d.querySelector("#tally").textContent, /70 zł\s*do zwrotu/);
+  d.querySelector("#openDlv").click();
+  const dlv = d.querySelector("#dlvText").value;
+  assert.match(dlv, /Kasia: .* \(tester\) x1 \(70 zł\)/);
+  assert.match(dlv, /Kasia: do zwrotu 70 zł/);
+  assert.match(dlv, /ZAROBEK \(bez wysyłki\)\n- Bodzio: .*\n- Adi: /);
+  d.querySelector("#closeDlv").click();
+  await tick(800);
+  let km = JSON.parse(store.m.get("meta/" + st.data.orders.find((o) => o.nick === "Kasia").id));
+  assert.equal(km.paid, true); assert.equal(km.pa, 190);
+  assert.equal(Object.values(km.m)[0], 1);
+  assert.equal(JSON.parse(store.m.get("settings")).dlv, true);
+  ok("dostawa: braki, zwrot nadpłaty, podsumowanie dla wspólników");
+
+  // Ola nie zapłaciła, a jej Sauvage nie przyszedł: pytanie, za ile zapłaciła
+  sel("Ola");
+  const oarr = d.querySelector("#personPanel [data-arr]");
+  oarr.checked = false; oarr.dispatchEvent(new w.Event("change", { bubbles: true }));
+  d.querySelector("#ppaid").click();
+  await no(); // tylko za to, co przyszło = 0 zł
+  assert.match(d.querySelector("#ppaid").textContent, /Zapłacił\(a\)/);
+  ok("zapłata przy brakach: pytanie za całe zamówienie czy za to, co przyszło");
+
+  // wiadomość dla osoby
+  sel("Adrian");
+  d.querySelector("#pmsg").click();
+  assert.match(d.querySelector("#pmText").value, /^ZAMÓWIENIE ADRIAN:\n\nChristian Dior Sauvage 100 ml EDP: 90 zł\n\nRAZEM: 90 zł$/);
+  d.querySelector("#closePm").click();
+  ok("wiadomość dla osoby");
+
+  // eksport i import osób (format zgodny z aplikacją na komputer)
+  let exported = null;
+  w.URL.createObjectURL = (b) => { exported = b; return "blob:x"; };
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = function () {}; // pobieranie pliku: jsdom nie nawiguje
+  d.querySelector('#obar [data-wf="1"]').click();
+  d.querySelector("#expP").click();
+  const exp = JSON.parse(await exported.text());
+  assert.equal(exp.type, "zamowienia-perfum-osoby");
+  assert.deepEqual(exp.people.map((p) => [p.name, p.wn]).sort(), [["Bartek", "Adi"], ["Zosia", "Adi"]]);
+  d.querySelector('#obar [data-wf="all"]').click();
+  const desktop = { type: "zamowienia-perfum-osoby", v: 1, people: [
+    { id: "k3j9x0a", name: "Marek", w: 0, wn: "Kuba", paid: false, pa: null, c: 0, r: { flakon: "90", tester: "70", sospiro: "60" },
+      items: [{ id: "F:CHRISTIAN DIOR SAUVAGE 100ML EDP", n: "CHRISTIAN DIOR SAUVAGE 100ML EDP", raw: "CHRISTIAN DIOR SAUVAGE 100ML EDP", k: "flakon", s: 0, q: 2, m: 0, o: null }] },
+    exp.people.find((p) => p.name === "Zosia") ] };
+  const imp = d.querySelector("#impFile");
+  Object.defineProperty(imp, "files", { configurable: true, value: [new w.File([JSON.stringify(desktop)], "osoby.json")] });
+  imp.dispatchEvent(new w.Event("change"));
+  await yes(); // Zosia już jest: zastąp
+  await tick(900);
+  st = await call("GET", "/api/admin/state", null, A);
+  const marek = st.data.orders.find((o) => o.nick === "Marek");
+  assert.ok(marek && /^[a-z0-9]{8,40}$/.test(marek.id));
+  assert.equal(marek.meta.r.flakon, "90");
+  assert.equal(JSON.parse(store.m.get("settings")).partners.join(","), "Bodzio,Adi,Kuba");
+  assert.equal(marek.meta.w, 2);
+  // "SAUVAGE 100ML EDP" bez PREMIUM: podpięte pod pozycję z katalogu
+  assert.equal(marek.items[0].id, sauvage);
+  assert.equal(st.data.orders.filter((o) => o.nick === "Zosia").length, 1);
+  ok("eksport i import osób, nowy wspólnik z pliku, dopasowanie nazw do katalogu");
+
+  // katalog z Excela: tabela z nagłówkiem
+  const xfile = (name) => new w.File([readFileSync(join(root, "test/fixtures", name))], name);
+  let xr = await w.parseCatalogFile(xfile("katalog-tabela.xlsx"));
+  const byName = (n) => xr.items.find((i) => i.raw.startsWith(n));
+  assert.equal(xr.mode, "tabela");
+  assert.equal(xr.warehouse, "MAGAZYN NR. 2");
+  assert.deepEqual([byName("CHRISTIAN DIOR SAUVAGE 100ML").g, byName("CHRISTIAN DIOR SAUVAGE 100ML").t], ["M", false]);
+  assert.ok(xr.items.some((i) => i.id === "T:CHRISTIAN DIOR SAUVAGE 100ML EDP"));
+  assert.equal(byName("TOM FORD LOST CHERRY").raw, "TOM FORD LOST CHERRY 50ML +25ZŁ");
+  assert.equal(byName("TOM FORD LOST CHERRY").s, 25);
+  assert.equal(byName("CHANEL COCO").p, true);
+  assert.ok(!byName("LANCOME"), "niedostępne pominięte");
+  assert.deepEqual([byName("GUCCI BLOOM").g, byName("GUCCI BLOOM").t], ["D", true]);
+  assert.equal(xr.items.length, 17);
+  // lista jak na Telegramie, z zakładką testerów
+  xr = await w.parseCatalogFile(xfile("katalog-lista.xlsx"));
+  assert.equal(xr.mode, "lista");
+  assert.equal(xr.warehouse, "MAGAZYN NR. 3");
+  assert.equal(byName("LANCOME IDOLE").s, 20);
+  assert.equal(byName("CHANEL CHANCE").p, true);
+  assert.deepEqual([byName("HUGO BOSS BOTTLED").g, byName("HUGO BOSS BOTTLED").t], ["M", true]);
+  assert.equal(xr.items.filter((i) => i.g === "M" && !i.t).length, 12);
+  // CSV ze średnikami
+  xr = await w.parseCatalogFile(new w.File(["Nazwa;Płeć;Tester\n" + Array.from({ length: 10 }, (_, i) => `PERFUMY NR ${i} 100ML EDP;damskie;${i ? "" : "tak"}`).join("\n")], "k.csv"));
+  assert.equal(xr.items.length, 10);
+  assert.equal(xr.items[0].id, "T:PERFUMY NR 0 100ML EDP");
+  ok("odczyt katalogu z Excela (tabela, lista z nagłówkami, kilka zakładek) i CSV");
+
+  // aktualizacja katalogu z .xlsx w panelu: mniejszy katalog => pytanie, nowości zaznaczone, Sauvage dopasowany
+  const cf = d.querySelector("#catFile");
+  Object.defineProperty(cf, "files", { configurable: true, value: [xfile("katalog-tabela.xlsx")] });
+  cf.dispatchEvent(new w.Event("change"));
+  await tick(150);
+  await yes();
+  await tick(900);
+  const savedCat = JSON.parse(store.m.get("catalog"));
+  assert.equal(savedCat.items.length, 17);
+  assert.equal(savedCat.warehouse, "MAGAZYN NR. 2");
+  assert.ok(savedCat.nw.includes("F:TOMFORDLOSTCHERRY50ML"));
+  assert.match(d.querySelector("#toast").textContent, /Katalog zaktualizowany z arkusza/);
+  const pub = await call("GET", "/api/catalog");
+  assert.equal(pub.data.items.find((r) => r[0].startsWith("TOM FORD"))[3], 1);
+  assert.ok(!pub.data.items.some((r) => /ZŁ/.test(r[0])), "dopłata ukryta przed klientem");
+  st = await call("GET", "/api/admin/state", null, A);
+  assert.equal(st.data.orders.find((o) => o.nick === "Adrian").items[0].id, "F:CHRISTIAN DIOR SAUVAGE 100ML EDP");
+  assert.ok(+d.querySelector("#nwarn").textContent > 0, "pozycje spoza katalogu oznaczone");
+  d.querySelector('[data-tab="cat"]').click();
+  assert.equal(d.querySelector("#view-cat").hidden, false);
+  d.querySelector("#nf [data-nw]").click();
+  assert.equal(d.querySelectorAll("#clist .ci.new").length, d.querySelectorAll("#clist .ci").length);
+  d.querySelector('[data-tab="orders"]').click();
+  store.m.delete("catalog"); // z powrotem katalog domyślny dla dalszych testów
+  ok("aktualizacja katalogu z Excela w panelu, nowości, dopasowanie zamówień");
+
   // usuwanie
   [...d.querySelectorAll("#people .person")].find((x) => x.textContent.includes("Ola")).click();
   d.querySelector("#pdel").click();
+  await yes();
   await tick(80);
   assert.ok(!(await call("GET", "/api/admin/state", null, A)).data.orders.some((o) => o.nick === "Ola"));
   ok("usuwanie zamówienia");
@@ -321,6 +487,22 @@ console.log("Panel admina");
   assert.match(p.d.querySelector("#banner").textContent, /zamknięte/);
   assert.equal(p.d.querySelector("#sendBtn").textContent, "Wyślij zamówienie");
   ok("klient widzi, że jego zamówienie zostało zamknięte");
+}
+
+/* klient z linku wspólnika (?od=Adi) */
+{
+  const { w, d, errs } = await page("index.html", "https://x.test/?od=Adi");
+  assert.equal(w.localStorage.getItem("perfumy-od"), '"Adi"');
+  type(w, d.querySelector("#q"), "sauvage");
+  d.querySelector("[data-add]").click();
+  type(w, d.querySelector("#nick"), "Iza");
+  d.querySelector("#sendForm").dispatchEvent(new w.Event("submit", { cancelable: true }));
+  await tick(80);
+  const iza = (await call("GET", "/api/admin/state", null, A)).data.orders.find((o) => o.nick === "Iza");
+  assert.equal(iza.ref, "Adi");
+  assert.match(tgSent.at(-1), /Iza \(link od: Adi\)/);
+  assert.deepEqual(errs, []);
+  ok("zamówienie z linku wspólnika zapamiętuje, od kogo jest");
 }
 
 console.log(`\n${passed} testów przeszło`);

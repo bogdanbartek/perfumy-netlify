@@ -1,7 +1,7 @@
 'use strict';
 (function(){
 const $=s=>document.querySelector(s);
-const LS_ORDER='perfumy-moje-zamowienie', LS_DRAFT='perfumy-koszyk';
+const LS_ORDER='perfumy-moje-zamowienie', LS_DRAFT='perfumy-koszyk', LS_REF='perfumy-od';
 const lsGet=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}};
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 
@@ -10,6 +10,10 @@ let cart=[];                 // [{id,n,k,q}]
 let mine=lsGet(LS_ORDER);    // {id,token,nick}
 let sent=null;               // ostatnia wersja zapisana na serwerze (do porównania)
 const ui={q:'',g:'all',brand:'',limit:100,busy:false};
+// link od wspólnika, np. /?od=Adi: zapamiętujemy, żeby zamówienie trafiło do właściwej osoby w panelu
+const refParam=(new URLSearchParams(location.search).get('od')||'').trim().slice(0,30);
+if(refParam)lsSet(LS_REF,refParam);
+const ref=refParam||lsGet(LS_REF)||'';
 
 const qty=()=>cart.reduce((a,l)=>a+l.q,0);
 const plural=n=>n===1?'sztuka':(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?'sztuki':'sztuk';
@@ -28,7 +32,7 @@ async function api(path,opts={}){
 
 /* ---------- katalog ---------- */
 function setCatalog(items){
-  CAT=items.map(([name,g,t])=>({id:(t?'T:':'F:')+name.toUpperCase(),name,g,t:!!t,k:t?'tester':'flakon',key:name.toUpperCase(),brand:brandOf(name)}));
+  CAT=items.map(([name,g,t,n])=>({id:(t?'T:':'F:')+name.toUpperCase(),name,g,t:!!t,nw:!!n,k:t?'tester':'flakon',key:name.toUpperCase(),brand:brandOf(name)}));
   CAT.sort((a,b)=>a.brand.localeCompare(b.brand,'pl')||(a.t-b.t)||a.name.localeCompare(b.name,'pl'));
   CATMAP=new Map(CAT.map(i=>[i.id,i]));
   const brands=[...new Set(CAT.map(i=>i.brand))].sort((a,b)=>a.localeCompare(b,'pl'));
@@ -37,18 +41,19 @@ function setCatalog(items){
 
 function renderFilters(){
   const g=[['all','Wszystkie'],['D','Damskie'],['M','Męskie'],['U','Unisex'],['T','Testery']];
+  if(CAT.some(i=>i.nw))g.push(['N','Nowości']);
   $('#gf').innerHTML=g.map(([k,v])=>`<button class="chip${ui.g===k?' on':''}" data-g="${k}" aria-pressed="${ui.g===k}">${v}</button>`).join('');
 }
 function renderCatalog(){
   const words=ui.q.trim().toUpperCase().split(/\s+/).filter(Boolean);
-  const list=CAT.filter(i=>(ui.g==='all'||(ui.g==='T'?i.t:i.g===ui.g))&&(!ui.brand||i.brand===ui.brand)&&words.every(w=>i.key.includes(w)));
+  const list=CAT.filter(i=>(ui.g==='all'||(ui.g==='T'?i.t:ui.g==='N'?i.nw:i.g===ui.g))&&(!ui.brand||i.brand===ui.brand)&&words.every(w=>i.key.includes(w)));
   const inCart=new Map(cart.map(l=>[l.id,l.q]));
   $('#catInfo').textContent=list.length===CAT.length?`${CAT.length} zapachów w katalogu`:`Pasuje ${list.length} z ${CAT.length}`;
   let html='',prevBrand=null;
   for(const i of list.slice(0,ui.limit)){
     if(i.brand!==prevBrand&&!words.length){html+=`<li class="bh">${esc(i.brand)}</li>`;prevBrand=i.brand}
     const q=inCart.get(i.id)||0;
-    html+=`<li class="ci${q?' on':''}"><div><div class="cn">${hl(i.name,ui.q.trim())}</div><div class="badges">${i.t?'<span class="b t">Tester</span>':''}<span class="cp">${GLABEL[i.g]||''}</span>${fragLink(i.name)}</div></div>
+    html+=`<li class="ci${q?' on':''}"><div><div class="cn">${hl(i.name,ui.q.trim())}</div><div class="badges">${i.nw?'<span class="b n">Nowość</span>':''}${i.t?'<span class="b t">Tester</span>':''}<span class="cp">${GLABEL[i.g]||''}</span>${fragLink(i.name)}</div></div>
       ${q?`<div class="qty" data-id="${esc(i.id)}"><button data-dq="-1" aria-label="Mniej">−</button><span>${q}</span><button data-dq="1" aria-label="Więcej">+</button></div>`
          :`<button class="addbtn" data-add="${esc(i.id)}">Dodaj</button>`}</li>`;
   }
@@ -122,7 +127,7 @@ $('#sendForm').addEventListener('submit',async e=>{
   if(!cart.length)return;
   ui.busy=true;renderCart();$('#sendBtn').textContent='Wysyłanie…';
   try{
-    const r=await api('/api/order',{method:'POST',body:JSON.stringify({id:mine?.id,token:mine?.token,nick,items:cart.map(l=>({id:l.id,q:l.q})),website:$('#website').value})});
+    const r=await api('/api/order',{method:'POST',body:JSON.stringify({id:mine?.id,token:mine?.token,nick,items:cart.map(l=>({id:l.id,q:l.q})),ref,website:$('#website').value})});
     if(!r||!r.id){toast('Zamówienie odrzucone.');return}
     mine={id:r.id,token:r.token,nick};lsSet(LS_ORDER,mine);
     sent=r.order;cart=r.order.items.map(l=>({...l}));lsSet(LS_DRAFT,null);
@@ -152,7 +157,7 @@ async function boot(){
   const draft=lsGet(LS_DRAFT);
   if(draft){cart=Array.isArray(draft.cart)?draft.cart.filter(l=>l&&l.id&&l.q>0):[];$('#nick').value=draft.nick||''}
   renderCart();
-  try{setCatalog((await api('/api/catalog')).items||[])}
+  try{setCatalog((await api('/api/catalog')).items||[]);renderFilters()}
   catch(e){console.error(e);$('#catInfo').textContent='Nie udało się wczytać katalogu. Odśwież stronę.';return}
   if(mine&&mine.id){
     try{

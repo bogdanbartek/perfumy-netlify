@@ -1,9 +1,11 @@
 // Logika API: zamówienia klientów, panel admina, katalog, powiadomienia Telegram.
 // Dane w Netlify Blobs (jeden magazyn "perfumy"):
-//   catalog        {warehouse, items:[[nazwa_z_hurtowni, płeć D/M/U/Z, tester 0/1, sospiro 0/1]], updatedAt}
-//   settings       ustawienia panelu (domyślne stawki, dane do wysyłki, ceny hurtowni wf/wt/ws, koszt wysyłki ship, czat Telegrama)
-//   orders/<id>    zamówienie {id, token, nick, items:[{id,n,raw,k,s,q}], source, createdAt, updatedAt}
-//   meta/<id>      dane admina dla zamówienia {r:{flakon,tester,sospiro}, paid, c, o:{idPozycji: cena}}
+//   catalog        {warehouse, items:[[nazwa_z_hurtowni, płeć D/M/U/Z, tester 0/1, sospiro 0/1]], nw:[klucze nowych perfum], updatedAt}
+//   settings       ustawienia panelu (domyślne stawki, dane do wysyłki, ceny hurtowni wf/wt/ws, koszt wysyłki ship,
+//                  wspólnicy partners, ostatni wspólnik lastW, tryb dostawy dlv, czat Telegrama)
+//   orders/<id>    zamówienie {id, token, nick, ref (od którego wspólnika link), items:[{id,n,raw,k,s,q}], source, createdAt, updatedAt}
+//   meta/<id>      dane admina dla zamówienia {r:{flakon,tester,sospiro}, paid, pa (kwota zapłacona), c, w (wspólnik),
+//                  o:{idPozycji: cena}, m:{idPozycji: ile sztuk nie przyszło}}
 
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 
@@ -109,10 +111,14 @@ async function countOrders(store) {
 
 /* ---------------- publiczne ---------------- */
 
+/** Klucz tych samych perfum mimo drobnych zmian zapisu. Musi zgadzać się z matchKey() w public/shared.js. */
+export const matchKey = (id) => String(id).slice(0, 2) + String(id).slice(2).toUpperCase().replace(/PREMIUM|PREMIU\b|\bLUX\b|PUSZKA/g, "").replace(/[^A-Z0-9&ĄĆĘŁŃÓŚŹŻ]/g, "");
+
 async function getCatalogPublic(ctx) {
   const c = await loadCatalog(ctx);
-  // bez nazw z dopłatami: klient nie widzi cen ani dopłat
-  return json({ updatedAt: c.updatedAt || null, items: c.items.map((r) => { const i = expand(r); return [i.name, i.g, i.t ? 1 : 0]; }) });
+  const nw = new Set(c.nw || []);
+  // bez nazw z dopłatami: klient nie widzi cen ani dopłat; czwarte pole = nowość z ostatniej aktualizacji
+  return json({ updatedAt: c.updatedAt || null, items: c.items.map((r) => { const i = expand(r); return [i.name, i.g, i.t ? 1 : 0, nw.has(matchKey(i.id)) ? 1 : 0]; }) });
 }
 
 async function getOrderPublic(ctx, url) {
@@ -153,9 +159,10 @@ async function postOrderPublic(ctx, req) {
   }
 
   if ((await countOrders(ctx.store)) >= MAX_ORDERS) return fail(429, "too_many_orders");
-  const o = { id: newId(), token: newToken(), nick, items, source: "web", createdAt: now, updatedAt: now };
+  const ref = clean(body.ref, 30);
+  const o = { id: newId(), token: newToken(), nick, ...(ref ? { ref } : {}), items, source: "web", createdAt: now, updatedAt: now };
   await ctx.store.setJSON("orders/" + o.id, o);
-  await telegram(ctx, `🆕 Nowe zamówienie: ${nick}, ${qtySum(items)} szt.\n\n${itemLines(items)}`);
+  await telegram(ctx, `🆕 Nowe zamówienie: ${nick}${ref ? ` (link od: ${ref})` : ""}, ${qtySum(items)} szt.\n\n${itemLines(items)}`);
   return json({ id: o.id, token: o.token, order: publicOrder(o) });
 }
 
@@ -232,11 +239,16 @@ async function adminPutMeta(ctx, req) {
   const b = await req.json().catch(() => null);
   if (!b || !ID_RE.test(String(b.id || ""))) return fail(400, "bad_id");
   const m = b.meta || {};
+  const nums = (obj, f) => Object.fromEntries(Object.entries(obj && typeof obj === "object" ? obj : {}).slice(0, 300)
+    .filter(([, v]) => v !== null && v !== "" && Number.isFinite(Number(v))).map(([k, v]) => [clean(k, 300), f(Number(v))]));
   const meta = {
     r: Object.fromEntries(["flakon", "tester", "sospiro"].map((k) => [k, clean(m.r?.[k], 12)])),
     paid: !!m.paid,
+    pa: m.paid && m.pa != null && Number.isFinite(Number(m.pa)) ? Math.round(Number(m.pa) * 100) / 100 : null,
     c: Math.max(0, Math.floor(Number(m.c) || 0)),
-    o: Object.fromEntries(Object.entries(m.o || {}).slice(0, 300).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [clean(k, 300), Number(v)])),
+    w: m.w == null || m.w === "" ? null : Math.min(19, Math.max(0, Math.floor(Number(m.w)) || 0)),
+    o: nums(m.o, (v) => v),
+    m: nums(m.m, (v) => Math.min(999, Math.max(0, Math.floor(v)))),
   };
   await ctx.store.setJSON("meta/" + b.id, meta);
   return json({ ok: true });
@@ -257,6 +269,10 @@ async function adminPutSettings(ctx, req) {
   const s = {};
   for (const k of ["warehouse", "delivery", "locker", "name", "phone", "email", "street", "city", "wf", "wt", "ws", "ship"]) s[k] = clean(b[k], 200);
   s.rates = Object.fromEntries(["flakon", "tester", "sospiro"].map((k) => [k, clean(b.rates?.[k], 12)]));
+  const partners = Array.isArray(b.partners) ? b.partners.map((x) => clean(x, 30)).filter(Boolean).slice(0, 20) : [];
+  if (partners.length) s.partners = partners;
+  s.lastW = Math.min(19, Math.max(0, Math.floor(Number(b.lastW)) || 0));
+  s.dlv = !!b.dlv;
   s.tgChat = prev.tgChat || null; // ustawiane tylko przez "Połącz Telegram"
   await ctx.store.setJSON("settings", s);
   return json({ ok: true });
@@ -268,7 +284,8 @@ async function adminPutCatalog(ctx, req) {
   const items = b.items
     .filter((r) => Array.isArray(r) && typeof r[0] === "string")
     .map((r) => [clean(r[0], 300), ["D", "M", "U", "Z"].includes(r[1]) ? r[1] : "U", r[2] ? 1 : 0, r[3] ? 1 : 0]);
-  const c = { warehouse: clean(b.warehouse, 80), items, updatedAt: new Date().toISOString() };
+  const nw = Array.isArray(b.nw) ? b.nw.slice(0, 5000).map((x) => clean(x, 300)).filter(Boolean) : [];
+  const c = { warehouse: clean(b.warehouse, 80), items, nw, updatedAt: new Date().toISOString() };
   await ctx.store.setJSON("catalog", c);
   return json({ ok: true, count: items.length, updatedAt: c.updatedAt });
 }
