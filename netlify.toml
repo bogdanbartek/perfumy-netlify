@@ -2,6 +2,13 @@
   publish = "public"
   functions = "netlify/functions"
 
+# Skaner sekretów Netlify szuka wartości zmiennych środowiskowych w plikach repo i w wyniku builda.
+# Hasło i token są czytane wyłącznie w funkcji w chwili zapytania (process.env), nigdy nie trafiają
+# do plików, więc każde "trafienie" to przypadkowa zbieżność (np. hasło = fragment nazwy perfum
+# z katalogu). Bez tego build się wywala. Nigdy nie wpisuj prawdziwych wartości do repozytorium.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "ADMIN_PASSWORD,TELEGRAM_BOT_TOKEN,TELEGRAM_CHAT_ID"
+
 [functions]
   node_bundler = "esbuild"
 

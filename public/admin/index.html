@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/admin/admin.css">
 </head>
-<body>
+<body class="adm">
 <section class="login" id="login" hidden>
   <form class="login-card" id="loginForm">
     <h1>Panel zamówień</h1>
@@ -25,21 +25,44 @@
       <div class="sync" id="sync"><i></i><span>Łączenie…</span></div>
     </div>
     <div class="actions">
-      <button class="btn" id="copyLink">Kopiuj link dla klientów</button>
+      <button class="btn" id="copyLink">Linki dla klientów</button>
       <button class="btn" id="tgBtn">Telegram</button>
-      <button class="btn" id="updCat">Aktualizuj katalog</button>
-      <input type="file" id="catFile" accept=".html,text/html" class="sr">
+      <button class="btn" id="updCat" title="Eksport kanału z Telegrama (messages.html) albo plik Excel (.xlsx) / CSV">Aktualizuj katalog</button>
+      <input type="file" id="catFile" accept=".html,.htm,.xlsx,.xlsm,.csv,text/html,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr">
       <button class="btn primary" id="openMsg">Wiadomość do hurtowni</button>
     </div>
     <section class="tally" id="tally" aria-label="Podsumowanie"></section>
   </header>
 
-  <main class="grid">
+  <nav class="tabs" role="tablist" aria-label="Widok">
+    <button class="tab" role="tab" data-tab="cat" id="tab-cat" aria-controls="view-cat">Lista perfum</button>
+    <button class="tab" role="tab" data-tab="orders" id="tab-orders" aria-controls="view-orders">Zamówienia osób<span class="n" id="nord"></span><span class="n warn" id="nwarn" title="Pozycje do sprawdzenia: brak w katalogu albo inna dopłata"></span></button>
+  </nav>
+
+  <div class="view" id="view-cat" role="tabpanel" aria-labelledby="tab-cat">
+    <section class="panel cat" aria-label="Katalog">
+      <div class="panel-h"><h2>Katalog</h2><span class="hint" id="catInfo"></span></div>
+      <div class="forbar" id="forBar"></div>
+      <div class="filters">
+        <input class="in" id="q" type="search" placeholder="Szukaj po nazwie, np. sauvage" autocomplete="off" aria-label="Szukaj perfum">
+        <select class="in" id="bf" aria-label="Marka"></select>
+        <div class="seg" id="gf"></div>
+        <div class="seg" id="tf"></div>
+        <div class="seg" id="nf" hidden></div>
+      </div>
+      <ul class="clist" id="clist"></ul>
+    </section>
+  </div>
+
+  <div class="view grid" id="view-orders" role="tabpanel" aria-labelledby="tab-orders">
+    <div class="obar" id="obar"></div>
+    <input type="file" id="impFile" accept=".json,application/json" class="sr">
     <section class="panel" aria-label="Osoby">
       <div class="panel-h"><h2>Osoby</h2><span class="hint" id="pcount"></span></div>
       <ul class="people" id="people"></ul>
       <form class="addp" id="addPerson">
-        <input class="in" id="newName" placeholder="Dodaj ręcznie, np. Adrian" autocomplete="off" aria-label="Imię nowej osoby">
+        <input class="in" id="newName" placeholder="Imię, np. Adrian" autocomplete="off" aria-label="Imię nowej osoby">
+        <select class="in" id="newW" aria-label="Od którego wspólnika"></select>
         <button class="btn" type="submit">Dodaj</button>
       </form>
       <div class="defaults">
@@ -48,23 +71,14 @@
         <h3 style="margin-top:14px">Ceny hurtowni za sztukę</h3>
         <div class="rates" id="whRates"></div>
         <p class="hint" style="margin:6px 0 0">Do zysku. Dopłaty z katalogu (+25 zł itd.) liczą się po obu stronach.</p>
+        <div class="f rate" style="margin-top:10px"><label for="partners">Wspólnicy (oddziel przecinkiem)</label><input class="in" id="partners" autocomplete="off" style="text-align:left"></div>
         <button class="btn ghost danger" id="clearAll" style="margin-top:10px;padding-left:0">Usuń wszystkie zamówienia</button>
         <button class="btn ghost" id="logout" style="margin-top:4px;padding-left:0">Wyloguj</button>
       </div>
     </section>
 
     <section class="panel" id="personPanel" aria-label="Zamówienie osoby"></section>
-
-    <section class="panel cat" aria-label="Katalog">
-      <div class="panel-h"><h2>Katalog</h2><span class="hint" id="catInfo"></span></div>
-      <div class="filters">
-        <input class="in" id="q" type="search" placeholder="Szukaj po nazwie, np. sauvage" autocomplete="off" aria-label="Szukaj perfum">
-        <div class="seg" id="gf"></div>
-        <div class="seg" id="tf"></div>
-      </div>
-      <ul class="clist" id="clist"></ul>
-    </section>
-  </main>
+  </div>
 </div>
 
 <dialog id="msgDlg" aria-labelledby="msgTitle">
@@ -94,6 +108,7 @@
       <p class="hint" style="margin:0">Dopłaty z katalogu (+25 zł itd.) doliczają się do kwoty osobno. Puste pole zostawia w tekście [CENA].</p>
     </div>
     <div class="preview">
+      <div class="warn" id="msgWarn" role="alert" hidden></div>
       <textarea id="msgText" aria-label="Treść wiadomości" spellcheck="false"></textarea>
       <div class="pv-actions">
         <span class="hint" id="msgHint">Możesz poprawić tekst przed skopiowaniem.</span>
@@ -101,6 +116,37 @@
       </div>
     </div>
   </div></div>
+</dialog>
+<dialog id="dlvDlg" aria-labelledby="dlvTitle">
+  <div class="dh"><h2 id="dlvTitle">Podsumowanie dostawy</h2><button class="x" id="closeDlv" aria-label="Zamknij">×</button></div>
+  <div class="dscroll"><div class="db">
+    <div class="form" id="dlvSum"></div>
+    <div class="preview">
+      <textarea id="dlvText" aria-label="Braki i rozliczenie" spellcheck="false"></textarea>
+      <div class="pv-actions">
+        <span class="hint">Tekst dla wspólnika albo znajomych. Możesz go poprawić przed skopiowaniem.</span>
+        <button class="btn primary" id="copyDlv">Kopiuj</button>
+      </div>
+    </div>
+  </div></div>
+</dialog>
+<dialog id="pmDlg" class="pm" aria-labelledby="pmTitle">
+  <div class="dh"><h2 id="pmTitle">Wiadomość dla osoby</h2><button class="x" id="closePm" aria-label="Zamknij">×</button></div>
+  <div class="preview">
+    <textarea id="pmText" aria-label="Treść wiadomości" spellcheck="false"></textarea>
+    <div class="pv-actions">
+      <span class="hint">Możesz poprawić tekst przed skopiowaniem.</span>
+      <button class="btn primary" id="copyPm">Kopiuj</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="linkDlg" class="pm" aria-labelledby="linkTitle">
+  <div class="dh"><h2 id="linkTitle">Linki dla klientów</h2><button class="x" id="closeLink" aria-label="Zamknij">×</button></div>
+  <div class="links" id="links"></div>
+</dialog>
+<dialog id="askDlg" class="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div class="ask-b"><button class="btn" id="askNo">Anuluj</button><button class="btn primary" id="askYes">Tak</button></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

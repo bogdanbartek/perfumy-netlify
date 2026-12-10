@@ -124,6 +124,7 @@ table{width:100%;border-collapse:collapse}
 .b.p{background:var(--promo-soft);color:var(--promo)}
 .b.s{background:var(--accent-soft);color:var(--accent)}
 .b.x{background:var(--unpaid-soft);color:var(--unpaid)}
+.b.n{background:var(--paid);color:var(--surface)}
 .qty{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .qty button{border:0;background:var(--surface-2);width:28px;height:30px;font-weight:700}
 .qty button:hover{background:var(--line)}
@@ -135,6 +136,7 @@ table{width:100%;border-collapse:collapse}
 .reset{border:0;background:none;color:var(--accent);font-size:12px;font-weight:600;padding:2px}
 .x{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;padding:4px 6px;border-radius:6px}
 .x:hover{color:var(--unpaid);background:var(--unpaid-soft)}
+.b.x{font-size:11.5px;line-height:inherit;padding:1px 6px;border-radius:5px;background:var(--unpaid-soft);color:var(--unpaid)}
 .pfoot{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 16px;gap:12px;flex-wrap:wrap}
 .pfoot .tot{font-family:"Bricolage Grotesque",sans-serif;font-size:26px;font-weight:700}
 .empty{padding:34px 22px;text-align:center;color:var(--muted)}
