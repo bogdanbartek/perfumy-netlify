@@ -98,3 +98,24 @@ dialog.ask{width:min(440px,calc(100vw - 24px));padding:20px}
 .links .lk .btn{grid-row:1/span 2;grid-column:2}
 .addp .in{min-width:0}
 .addp select{max-width:100px}
+
+/* katalog na całą stronę */
+.tabs{align-items:center}
+.tabs-r{margin-left:auto;font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;padding:6px 4px}
+.tabs-r:hover{color:var(--accent);text-decoration:underline}
+.catmode .tabs-r{display:none}
+.catmode .tally{display:none}
+.catmode .top{margin-bottom:10px}
+.catmode .tabs{margin-bottom:10px}
+.cat-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:10px 16px 4px}
+.cat-h .forbar{padding:0}
+.cat-h #catInfo{margin:0;white-space:nowrap}
+.catmode .wrap{max-width:none}
+@media (max-width:760px){
+  .adm .filters{gap:8px}
+  .adm .filters .seg{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+  .adm .filters .seg .chip{flex:0 0 auto}
+  .adm .filters #q,.adm .filters #bf{flex:1 1 100%;max-width:none}
+  /* na telefonie lista przewija się razem ze stroną, bez ramki w ramce */
+  .adm .clist{max-height:none;overflow:visible}
+}

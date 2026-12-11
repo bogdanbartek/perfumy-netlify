@@ -37,12 +37,12 @@
   <nav class="tabs" role="tablist" aria-label="Widok">
     <button class="tab" role="tab" data-tab="cat" id="tab-cat" aria-controls="view-cat">Lista perfum</button>
     <button class="tab" role="tab" data-tab="orders" id="tab-orders" aria-controls="view-orders">Zamówienia osób<span class="n" id="nord"></span><span class="n warn" id="nwarn" title="Pozycje do sprawdzenia: brak w katalogu albo inna dopłata"></span></button>
+    <a class="tabs-r" id="catNewTab" href="#katalog" target="_blank" rel="noopener" title="Sam katalog w osobnej karcie przeglądarki, obok zamówień">Katalog w nowej karcie ↗</a>
   </nav>
 
   <div class="view" id="view-cat" role="tabpanel" aria-labelledby="tab-cat">
     <section class="panel cat" aria-label="Katalog">
-      <div class="panel-h"><h2>Katalog</h2><span class="hint" id="catInfo"></span></div>
-      <div class="forbar" id="forBar"></div>
+      <div class="cat-h"><div class="forbar" id="forBar"></div><span class="hint" id="catInfo"></span></div>
       <div class="filters">
         <input class="in" id="q" type="search" placeholder="Szukaj po nazwie, np. sauvage" autocomplete="off" aria-label="Szukaj perfum">
         <select class="in" id="bf" aria-label="Marka"></select>
