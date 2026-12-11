@@ -463,9 +463,13 @@ console.log("Panel admina");
   assert.ok(+d.querySelector("#nwarn").textContent > 0, "pozycje spoza katalogu oznaczone");
   d.querySelector('[data-tab="cat"]').click();
   assert.equal(d.querySelector("#view-cat").hidden, false);
+  assert.ok(d.body.classList.contains("catmode"), "katalog na całą stronę");
+  assert.equal(w.location.hash, "#katalog");
   d.querySelector("#nf [data-nw]").click();
   assert.equal(d.querySelectorAll("#clist .ci.new").length, d.querySelectorAll("#clist .ci").length);
   d.querySelector('[data-tab="orders"]').click();
+  assert.ok(!d.body.classList.contains("catmode"));
+  assert.equal(w.location.hash, "#zamowienia");
   store.m.delete("catalog"); // z powrotem katalog domyślny dla dalszych testów
   ok("aktualizacja katalogu z Excela w panelu, nowości, dopasowanie zamówień");
 
@@ -477,6 +481,16 @@ console.log("Panel admina");
   assert.ok(!(await call("GET", "/api/admin/state", null, A)).data.orders.some((o) => o.nick === "Ola"));
   ok("usuwanie zamówienia");
   assert.deepEqual(errs, []);
+}
+
+/* /admin/#katalog: od razu sam katalog, np. w drugiej karcie */
+{
+  const { d } = await page("admin/index.html", "https://x.test/admin/#katalog", (w) => w.localStorage.setItem("perfumy-admin-key", "tajne"));
+  assert.equal(d.querySelector("#view-cat").hidden, false);
+  assert.equal(d.querySelector("#view-orders").hidden, true);
+  assert.ok(d.body.classList.contains("catmode"));
+  assert.ok(d.querySelectorAll("#clist .ci").length > 50);
+  ok("katalog na całą stronę pod adresem /admin/#katalog");
 }
 
 /* klient po usunięciu przez admina */

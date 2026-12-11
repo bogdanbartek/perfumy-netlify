@@ -19,7 +19,7 @@ let C={warehouse:'',items:[],nw:[]};
 let CAT=[],CATMAP=new Map(),CATMK=new Map();
 let TG={token:false,chat:false};
 let KEY=lsGet(LS_KEY);
-const ui={sel:null,q:'',b:'all',g:'all',t:'all',nw:false,wf:'all',limit:120,tab:lsGet(LS_TAB)==='cat'?'cat':'orders',fresh:new Set(),known:new Map(),loaded:false};
+const ui={sel:null,q:'',b:'all',g:'all',t:'all',nw:false,wf:'all',limit:120,tab:location.hash==='#katalog'?'cat':location.hash==='#zamowienia'?'orders':lsGet(LS_TAB)==='cat'?'cat':'orders',fresh:new Set(),known:new Map(),loaded:false};
 
 // C.nw = klucze perfum, których nie było w poprzednim katalogu (zaznaczane na zielono do następnej aktualizacji)
 function buildCat(){const nw=new Set(C.nw||[]);
@@ -284,9 +284,13 @@ function renderFor(){const p=person(ui.sel);
     ${p?`<span class="hint">${pQty(p)} szt., ${zl(pTot(p))}</span><button class="btn ghost" data-tab="orders">Zobacz zamówienie</button>`:''}`
     :`<span class="hint">Żeby dodawać perfumy, najpierw dodaj osobę.</span><button class="btn" data-tab="orders">Dodaj osobę</button>`;}
 function renderTabs(){document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===ui.tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
-  $('#view-cat').hidden=ui.tab!=='cat';$('#view-orders').hidden=ui.tab!=='orders';$('#nord').textContent=S.people.length||'';
+  $('#view-cat').hidden=ui.tab!=='cat';$('#view-orders').hidden=ui.tab!=='orders';
+  // katalog na całą stronę: bez podsumowania, lista zajmuje resztę okna
+  document.body.classList.toggle('catmode',ui.tab==='cat');$('#nord').textContent=S.people.length||'';
   const pr=problems();$('#nwarn').textContent=pr.gone.length+pr.diff.length||'';}
-function setTab(t){ui.tab=t;lsSet(LS_TAB,t);renderTabs();window.scrollTo(0,0);}
+function setTab(t){ui.tab=t;lsSet(LS_TAB,t);try{history.replaceState(null,'',t==='cat'?'#katalog':'#zamowienia')}catch(e){}renderTabs();window.scrollTo(0,0);}
+// /admin/#katalog otwiera od razu sam katalog (np. w drugiej karcie obok zamówień)
+window.addEventListener('hashchange',()=>{const t=location.hash==='#katalog'?'cat':location.hash==='#zamowienia'?'orders':null;if(t&&t!==ui.tab)setTab(t)});
 function renderAll(){renderTally();renderTabs();renderObar();renderPeople();renderDefaults();renderPerson();renderFor();renderFilters();renderCatalog();}
 function refreshNumbers(){renderTally();renderObar();renderPeople();renderFor();renderCatalog();const p=person(ui.sel);if(!p)return;
   document.querySelectorAll('#personPanel tr[data-i]').forEach(tr=>{const l=p.items[+tr.dataset.i];if(!l)return;tr.querySelector('[data-ls]').textContent=zl(unit(p,l)*arrived(l));const inp=tr.querySelector('[data-ov]');if(l.o==null&&document.activeElement!==inp)inp.value=unit(p,l)});
@@ -353,6 +357,7 @@ $('#tf').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)
 $('#nf').addEventListener('click',e=>{if(e.target.closest('[data-nw]')){ui.nw=!ui.nw;resetList();renderFilters();renderCatalog()}});
 // doczytuj kolejne pozycje, gdy lista dojedzie prawie do końca
 $('#clist').addEventListener('scroll',e=>{const l=e.target;if($('#more')&&l.scrollTop+l.clientHeight>l.scrollHeight-400){ui.limit+=200;renderCatalog()}});
+window.addEventListener('scroll',()=>{if(ui.tab==='cat'&&$('#more')&&innerHeight+scrollY>document.documentElement.scrollHeight-600){ui.limit+=200;renderCatalog()}},{passive:true});
 $('#clist').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){const it=CATMAP.get(b.dataset.add);if(it)addItem(it);return}
   if(e.target.id==='more'){ui.limit+=200;renderCatalog()}});
 
